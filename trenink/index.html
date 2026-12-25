@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a1423">
+<title>Motol Training – trénink na Velodromu Praha-Motol</title>
+<meta name="description" content="Připoj chytrý trenažér (Tacx Neo 2T a další s FTMS) a jezdi na 3D Velodromu Praha-Motol přímo v prohlížeči.">
+<link rel="icon" type="image/png" href="../favicon.png">
+<style>
+:root{--bg:rgba(10,20,35,.78);--fg:#fff;--acc:#c6ff1a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1423;color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+/* náhradní celá obrazovka (Bluefy, iPhone): stránka je o kus vyšší, aby šla posunout a prohlížeč schoval lišty; vše je position:fixed */
+html.fakefs,html.fakefs body{height:auto;overflow:visible}
+html.fakefs body{min-height:calc(100vh + 160px)}
+html.fakefs{scrollbar-width:none}html.fakefs::-webkit-scrollbar{display:none}
+canvas#c{display:block;position:fixed;top:0;left:0;width:var(--appW,100vw);height:var(--appH,100vh)}
+.hide{display:none!important}
+button{font:inherit;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px 12px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.22)}button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+button.big{font-size:18px;font-weight:800;padding:14px 18px;width:100%;margin:6px 0}
+button.primary{background:var(--acc);color:#111;border-color:var(--acc)}
+.panel{background:var(--bg);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:14px}
+
+/* metriky nahoře */
+#top{position:fixed;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:none}
+.m{padding:6px 14px;text-align:center;min-width:86px}
+.m b{display:block;font-size:34px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+.m small{font-size:11px;opacity:.75;text-transform:uppercase;letter-spacing:.05em}
+#pwBox{border-bottom:5px solid var(--z,#9aa0a6)}
+#pwBox b{font-size:46px}
+/* km/h jen ve hrách; CORE: HSI kachle má barvu tepelné zóny (nastavuje hud) */
+#spdBox{display:none}body.hra #spdBox{display:block}
+#hsiBox{transition:background .6s}#hsiBox small{opacity:.9}
+/* vlevo: jízda a kola */
+#left{position:fixed;left:10px;top:10px;padding:8px 12px;font-size:14px;line-height:1.5;min-width:150px;font-variant-numeric:tabular-nums}
+#left .row{display:flex;justify-content:space-between;gap:14px}#left .row span:last-child{font-weight:800}
+#modeInfo{font-size:12px;font-weight:800;color:var(--acc)}
+#draft{display:none;margin-top:6px;padding:3px 8px;border-radius:6px;background:#22c55e;color:#062;font-weight:800;text-align:center}#draft.on{display:block}
+/* vpravo: jedno tlačítko menu, pod ním rozbalené ovládání */
+#menuBtn{position:fixed;right:10px;top:10px;width:46px;height:46px;padding:0;font-size:22px;z-index:6}
+#menu{position:fixed;right:10px;top:62px;padding:8px;display:flex;flex-direction:column;gap:6px;width:200px;z-index:6;max-height:calc(100% - 140px);overflow:auto}
+#menu .pair{display:flex;gap:6px;align-items:center;justify-content:space-between}
+#menu .pair button{min-width:40px}
+#demoBox{padding:4px 2px;text-align:center;font-size:13px}
+#demoBox input{width:100%}
+#lapFlash{position:fixed;left:50%;top:28%;transform:translateX(-50%);font-size:30px;font-weight:900;text-shadow:0 3px 14px rgba(0,0,0,.7);opacity:0;pointer-events:none;white-space:nowrap}
+#lapFlash.show{animation:flash 3s ease both}
+@keyframes flash{0%{opacity:0;transform:translate(-50%,10px)}10%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+#toast{position:fixed;z-index:30;left:50%;bottom:90px;transform:translateX(-50%);padding:10px 16px;max-width:80vw;opacity:0;transition:opacity .3s;pointer-events:none}#toast.show{opacity:1}
+/* úvodní obrazovka */
+#gate{background:#050a14;z-index:50}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,10,20,.55);z-index:10}
+.card{width:min(440px,92vw);max-height:92vh;overflow:auto;padding:22px 22px 16px}
+.card h1{margin:0 0 4px;font-size:26px}.card h1 span{color:var(--acc)}
+.card p{margin:6px 0 12px;opacity:.85;font-size:14px;line-height:1.45}
+.card label{display:flex;justify-content:space-between;align-items:center;margin:6px 0;font-size:14px}
+.card label.ck{justify-content:flex-start;gap:8px;font-size:13px;opacity:.9}.card label.ck input{width:18px;height:18px;flex:none}
+.card input[type=number]{width:90px;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff}
+.st{font-size:12px;opacity:.8;margin:2px 0}
+#bleWarn{background:#7a1f2b;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:8px}
+#summary table{width:100%;border-collapse:collapse;margin:8px 0 12px}#summary td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12)}#summary td:last-child{text-align:right;font-weight:800}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0a1423;z-index:20;font-size:20px;font-weight:800}
+#who{font-weight:900;font-size:15px;border-left:5px solid var(--acc);padding-left:7px;margin-bottom:2px}
+/* úvodní obrazovka: karty jezdců */
+.rc.multi{border-left:5px solid var(--c);background:rgba(255,255,255,.05);border-radius:10px;padding:8px 10px;margin:8px 0}
+.rc .rh{display:flex;gap:6px;align-items:center}.rc .rh .nm{flex:1;font:inherit;font-weight:800;font-size:17px;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff}
+.rc .x{padding:6px 10px}
+.rc .pair2{display:flex;gap:6px;margin-top:4px}.rc .pair2 button{flex:1}
+.rc select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:#1a2638;color:#fff}
+.rc.multi .big{font-size:15px;padding:10px 12px}
+.addr{width:100%;margin:6px 0;border-style:dashed}
+/* pruhy jezdců dole (víc jezdců) */
+#riders{position:fixed;left:10px;right:10px;bottom:10px;display:none;gap:8px;justify-content:center;z-index:5}
+body.multi #riders{display:flex}
+body.multi #toast{bottom:170px}
+.rd{flex:0 1 230px;min-width:0;padding:6px 10px;border-left:6px solid var(--c);cursor:pointer;font-variant-numeric:tabular-nums;opacity:.85}
+.rd.foc{opacity:1;outline:2px solid var(--c)}
+.rd .nm{font-weight:900;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rd .nm i{font-style:normal;font-size:11px;background:#22c55e;color:#062;border-radius:4px;padding:0 4px}
+.rd .nums{display:flex;align-items:baseline;gap:3px}.rd .nums b{font-size:22px;font-weight:900}.rd .nums b:first-child{color:var(--z)}.rd .nums small{font-size:10px;opacity:.7;margin-right:7px}
+.rd .sub{font-size:11px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* online */
+.card .oi{display:block;width:100%;font:inherit;font-size:18px;padding:10px 12px;margin:6px 0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;-webkit-user-select:text;user-select:text}
+.card a{color:var(--acc)}
+#netList{position:fixed;right:10px;top:62px;width:230px;padding:8px 10px;font-size:13px;font-variant-numeric:tabular-nums;z-index:4;max-height:50vh;overflow:auto}
+#netList .nh{font-weight:900;margin-bottom:4px}
+#netList .nr{display:grid;grid-template-columns:1fr auto 52px;gap:6px;border-left:4px solid var(--c);padding:2px 0 2px 6px;margin:3px 0}
+#netList .nr span:last-child{text-align:right;font-weight:800}#netList .nn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+#netList i{font-style:normal;font-size:10px;background:#22c55e;color:#062;border-radius:4px;padding:0 3px}#netList small{opacity:.7}
+#netList .ne{opacity:.75}
+/* jízda s boty */
+#botBox{position:fixed;left:50%;top:92px;transform:translateX(-50%);padding:8px 14px;font-size:14px;line-height:1.45;text-align:center;max-width:min(560px,70vw);z-index:4;font-variant-numeric:tabular-nums}
+#botBox .hot{color:var(--acc);font-weight:900}#botBox small{opacity:.75}#botBox u{text-decoration:none;color:var(--acc);font-weight:900}
+#botAct{margin-top:6px;font-weight:900;font-size:16px;padding:8px 22px}
+.card h3{margin:16px 0 2px;font-size:17px}
+.card .bp{display:flex;justify-content:space-between;align-items:center;margin:6px 0;font-size:14px;gap:8px}.card .bp button{min-width:36px;padding:4px 10px}
+@media (max-width:820px){#botBox{top:66px;font-size:12px}}
+@media (max-width:820px){#netList{width:180px;font-size:12px}}
+@media (max-width:820px){.rd{padding:4px 7px}.rd .nums b{font-size:17px}}
+@media (max-width:820px){#left{font-size:12px;min-width:120px}.m{min-width:66px;padding:4px 8px}.m b{font-size:24px}#pwBox b{font-size:32px}#menu{width:170px;font-size:13px}#top{top:6px}}
+@media (max-height:500px){#menu{gap:4px}#menu button{padding:5px 8px}}
+/* divák (?sledovat=) */
+#specBox{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:6px 8px;z-index:5;max-width:96vw}
+#specBox .sn{font-weight:900;min-width:80px;max-width:180px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#specBox a{color:#fff;text-decoration:none;font-size:13px;opacity:.85;padding:0 4px}
+#specBox button:disabled{opacity:.35}
+body.spec #netList .nr{cursor:pointer}body.spec #netList .nr.me{background:rgba(198,255,26,.14)}
+body.spec #toast{bottom:80px}
+/* Vojtovy mince: divák má počítadlo v horní liště vedle wattů (nic se nepřekrývá), sebrání = mince uprostřed obrazovky (#coinPop) u jezdce i diváka */
+#coinBox b{color:#ffd75e}
+#coinPop{position:fixed;left:50%;top:22%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;opacity:0;pointer-events:none;z-index:6;white-space:nowrap}
+#coinPop img{width:72px;height:72px;border-radius:50%;box-shadow:0 0 0 3px #d4aa3c,0 0 26px 8px rgba(255,200,60,.75);background:#d4aa3c}
+#coinPop .cp{font-size:40px;font-weight:900;color:#ffd75e;line-height:1;text-shadow:0 2px 0 #8a6510,0 4px 16px rgba(0,0,0,.6)}
+#coinPop .cn{font-size:15px;font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,.8)}#coinPop .cn b{color:#ffd75e;font-size:19px}
+#coinPop.show{animation:coinPop 1.7s cubic-bezier(.2,.9,.3,1) both}#coinPop.show img{animation:coinSpin 1s cubic-bezier(.2,.8,.3,1) both}
+@keyframes coinPop{0%{opacity:0;transform:translate(-50%,40px) scale(.3)}14%{opacity:1;transform:translate(-50%,0) scale(1.18)}24%{transform:translate(-50%,0) scale(1)}72%{opacity:1;transform:translate(-50%,-6px) scale(1)}100%{opacity:0;transform:translate(-50%,-34px) scale(.92)}}
+@keyframes coinSpin{0%{transform:rotateY(0) scale(.5)}65%{transform:rotateY(900deg) scale(1.12)}100%{transform:rotateY(1080deg) scale(1)}}
+#coinGlow{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at 50% 30%,rgba(255,214,90,0) 35%,rgba(255,196,40,.35) 100%)}
+#coinGlow.show{animation:coinGlow .7s ease-out both}@keyframes coinGlow{0%{opacity:0}20%{opacity:1}100%{opacity:0}}
+.bump{display:inline-block;animation:bump .6s ease-out}@keyframes bump{0%{transform:scale(1)}30%{transform:scale(1.55);color:#ffd75e}100%{transform:scale(1)}}
+@media (max-width:820px){#coinPop img{width:54px;height:54px}#coinPop .cp{font-size:30px}}
+#specBox #spWho{display:flex;align-items:center;gap:6px}#specBox #spWho.hide,#specBox #spMsg.hide{display:none}#specBox #spMsg{font-size:13px;opacity:.85}
+/* divák vidí jen watty, otáčky a přepínání kamer */
+body.spec #left,body.spec #hrBox,body.spec #coreBox,body.spec #hsiBox,body.spec #netList,body.spec #menuBtn,body.spec #menu,body.spec #riders{display:none!important}
+#netList .ns{margin-top:6px;padding-top:5px;border-top:1px solid rgba(255,255,255,.15);font-size:12px;opacity:.9}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">Stavím velodrom…</div>
+
+<div id="top">
+  <div class="m panel" id="pwBox"><b id="pw">0</b><small>W</small></div>
+  <div class="m panel" id="spdBox"><b id="spd">0.0</b><small>km/h</small></div>
+  <div class="m panel"><b id="cad">0</b><small>ot/min</small></div>
+  <div class="m panel" id="hrBox"><b id="hr">–</b><small>tep</small></div>
+  <div class="m panel" id="coreBox"><b id="core">–</b><small>°C core</small></div>
+  <div class="m panel" id="hsiBox"><b id="hsi">–</b><small id="hsiZ">HSI</small></div>
+  <div class="m panel hide" id="coinBox"><b id="specCoinN">0</b><small>🪙 mince</small></div>
+</div>
+
+<div id="left" class="panel">
+  <div id="who" class="hide"></div>
+  <div id="modeInfo">–</div>
+  <div class="row"><span>Čas</span><span id="time">0:00</span></div>
+  <div class="row"><span>Vzdálenost</span><span><span id="dist">0.00</span> km</span></div>
+  <div class="row"><span>Čára</span><span id="lineName">černá čára</span></div>
+  <div class="row hide" id="coinRow"><span>🪙 Vojtovy mince</span><b id="coinN">0</b></div>
+  <div class="row"><span>Kolo</span><span id="lapN">0</span></div>
+  <div id="draft">V závětří −33 % odporu vzduchu</div>
+</div>
+
+<button id="menuBtn" class="panel" title="Menu">☰</button>
+<div id="menu" class="panel hide">
+  <button id="modeBtn">Režim: simulace</button>
+  <div id="ergBox" class="pair" style="display:none"><button id="ergMinus">−</button><span><small id="ergWho"></small> <b id="ergVal">180</b> W</span><button id="ergPlus">+</button></div>
+  <div id="latBox" class="pair"><button id="latMinus">−</button><span><small>↕ nahoru/dolů</small> <b id="latVal">2,0</b> m/s</span><button id="latPlus">+</button></div>
+  <button id="botsBtn">🤖 Jízda s boty</button>
+  <button id="hryBtn">🎮 Hry</button>
+  <button id="camBtn">📷 za jezdcem</button>
+  <button id="onlineBtn">🌐 Online jízda</button>
+  <button id="settingsBtn">Připojení a nastavení</button>
+  <button id="endBtn">Souhrn jízdy</button>
+  <div id="demoBox"><span id="demoWho">Demo</span> výkon: <b id="demoVal">0</b> W<input id="demoP" type="range" min="0" max="1200" step="10" value="0"></div>
+  <button id="fsBtn">Celá obrazovka</button>
+</div>
+
+
+<div id="specBox" class="panel hide"><span id="spMsg" class="hide"></span><span id="spWho" class="hide"><button id="spPrev" title="Předchozí jezdec">◀</button><span class="sn" id="spName">…</span><button id="spNext" title="Další jezdec">▶</button></span>
+  <button id="spCam" title="Přepnout kameru">🧍 Od bariéry</button><a href="../">✕ Odejít</a></div>
+<div id="riders"></div>
+<div id="netList" class="panel hide"></div>
+<div id="botBox" class="panel hide"><div id="botTxt"></div><button id="botAct" class="primary hide"></button></div>
+<div id="lapFlash"></div>
+<div id="coinGlow"></div>
+<div id="coinPop"><img src="img/vojta-coin.webp?v=4.33" alt=""><div><div class="cp">+1</div><div class="cn">Vojtovy mince <b id="coinPopN">0</b></div></div></div>
+<div id="toast" class="panel"></div>
+
+<div id="setup" class="screen">
+  <div class="card panel">
+    <h1>Motol <span>Training</span></h1>
+    <p>Jízda na Velodromu Praha-Motol (153,846 m, klopení až 52°) s chytrým trenažérem. Trenažér posílá výkon a kadenci, z nich se počítá rychlost na dráze. V režimu simulace trenažér přitlačí, když stoupáš do klopení.</p>
+    <div id="bleWarn" style="display:none">Tento prohlížeč neumí Bluetooth. Otevři stránku v Chromu nebo Edge na počítači či Androidu, na iPhonu v aplikaci Bluefy.</div>
+    <div id="riderCards"></div>
+    <button id="addRider" class="addr">+ Přidat jezdce (další trenažér)</button>
+    <button class="big" id="startBtn">Jet</button>
+    <p style="font-size:13px;margin:10px 0 0"><a href="diag.html" style="color:#c6ff1a">Diagnostika Bluetooth (páčky Di2, Tacx NEO Bike)</a></p>
+    <p style="font-size:12px;opacity:.7;margin-top:12px">Ovládání: ťuknutí do obrazu přepne kameru, ☰ otevře menu (režim, boti, souhrn). Víc jezdců: každý si připojí svůj trenažér (a páčky), čísla 1–4 nebo Tab přepnou, koho kamera sleduje, ťuknutí na pruh dole taky. Čáru na dráze mění šipky na klávesnici sledovanému jezdci (páčky Di2: levé skryté tlačítko níž, pravé výš), C přepíná kameru, + a − mění watty v ERG. Před připojením zapni trenažér a odpoj ho z ostatních aplikací (Zwift, Tacx app), Bluetooth spojení může mít jen jedna.</p>
+    <p style="font-size:12px;opacity:.7;margin-top:8px">Páčky přímo na trenažéru Tacx NEO Bike (ovládací tlačítka = nahoru a dolů, přeřazení = hod a střídání) jsou zkouška a <b>zatím vypnuté</b>, protože protokol toho kola není ověřený a čtení z něj může shodit spojení. Zapneš je adresou <code>/trenink/?packy=1</code>. Nikam se to neukládá, takže když se kolo začne pořád připojovat a odpojovat, stačí otevřít <code>/trenink/</code> bez toho parametru. Když trenažér neposílá watty, jde zkusit čtení z Cycling Power adresou <code>/trenink/?cps=1</code> – taky zkouška a taky vypnutá.</p>
+    <p style="font-size:11px;opacity:.6;margin-top:10px">Tacx, NEO a Garmin jsou ochranné známky Garmin Ltd., Shimano a Di2 ochranné známky Shimano Inc. Názvy zařízení jsou uvedené jen kvůli kompatibilitě; Motol Training není s těmito firmami nijak spojen ani jimi podporován či schvalován.</p>
+  </div>
+</div>
+
+<div id="online" class="screen hide">
+  <div class="card panel">
+    <h1>Online <span>jízda</span></h1>
+    <div id="onBody"></div>
+    <div id="onMsg" class="st" style="color:#ff8a8a;font-weight:700"></div>
+    <button class="big" id="onClose">Zavřít</button>
+  </div>
+</div>
+
+<div id="specEnd" class="screen hide">
+  <div class="card panel">
+    <h1>👁 Sledování <span>skončilo</span></h1>
+    <p id="specEndTxt"></p>
+    <button class="big primary" id="specRetry">Zkusit znovu</button>
+    <a href="../" style="display:block;text-align:center;text-decoration:none;color:#c6ff1a;font-weight:700;margin:14px 0 4px">← Zpět do Motol Simulatoru</a>
+  </div>
+</div>
+
+<div id="bots" class="screen hide">
+  <div class="card panel">
+    <h1>Jízda s <span>boty</span></h1>
+    <div id="botBody"></div>
+    <button class="big" id="botClose">Zavřít</button>
+  </div>
+</div>
+
+<div id="hry" class="screen hide">
+  <div class="card panel">
+    <h1>🎮 <span>Hry</span></h1>
+    <div id="hryBody"></div>
+    <button class="big" id="hryClose">Zavřít</button>
+  </div>
+</div>
+
+<div id="summary" class="screen hide">
+  <div class="card panel">
+    <h1>Souhrn jízdy</h1>
+    <table id="sumBody"></table>
+    <button class="big primary" id="sumClose">Jet dál</button>
+    <button class="big" id="sumReset">Nová jízda (vynulovat)</button>
+  </div>
+</div>
+
+<!-- Gold zámek: trénovat smí jen Gold účet Motol Simulatoru, sledovat cizí trénink (?sledovat=<místnost>&u=<účet>) každý se schválenou přezdívkou.
+     Přihlášení je společné se hrou (localStorage motol_session). Zbytek aplikace (3D, Bluetooth, online) se načte až po ověření u serveru. -->
+<div id="gate" class="screen"><div class="card">
+  <h1>🚴 Motol Training</h1>
+  <p id="gateTxt">Ověřuji účet…</p>
+  <button class="big primary" id="gateRetry" style="display:none">Zkusit znovu</button>
+  <a id="gateBack" href="../" style="display:block;text-align:center;text-decoration:none;color:#c6ff1a;font-weight:700;margin:14px 0 4px">← Zpět do Motol Simulatoru</a>
+</div></div>
+<script src="js/account.js"></script>
+<script>
+(function(){
+  const $=id=>document.getElementById(id),A=window.Online;
+  const SRC=['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js','js/velodrom.js','js/ftms.js','../race-net.js','js/app.js','js/hry.js','js/hry-vlna.js','js/hry-stezka.js'].map(u=>u.startsWith('http')?u:u+'?v=4.48');   // číslo verze = po aktualizaci se nenačte starý soubor z cache;
+  function say(t,retry){$('gateTxt').textContent=t;$('gateRetry').style.display=retry?'block':'none';}
+  function load(i){if(i>=SRC.length)return;const s=document.createElement('script');s.src=SRC[i];if(!i)s.crossOrigin='anonymous';s.async=false;
+    s.onload=()=>load(i+1);s.onerror=()=>say('Aplikace se nenačetla. Zkontroluj internet a obnov stránku.',false);document.body.appendChild(s);}
+  let started=false;
+  const q=new URLSearchParams(location.search),spR=parseInt(q.get('sledovat'),10),spU=q.get('u')||'';
+  const SPEC=spR>=1&&spR<=20?{room:spR,u:/^[0-9a-f-]{36}$/.test(spU)?spU:''}:null;   // divák: místnost a účet, koho sledovat
+  if(SPEC){document.querySelector('#gate h1').textContent='👁 Sledovat trénink';document.title='Sledovat trénink – Motol Training';}
+  function check(){
+    if(!A||!A.loggedIn()){say(SPEC?'Sledovat trénink můžou přihlášení hráči se schválenou přezdívkou. Nejdřív se přihlas v Motol Simulatoru.':'Motol Training je jen pro Gold účty. Nejdřív se přihlas v Motol Simulatoru.',false);return;}
+    say('Ověřuji účet…',false);
+    A.loadProfile().then(P=>{
+      if(!P){if(!A.loggedIn())say('Přihlášení vypršelo. Přihlas se znovu v Motol Simulatoru.',false);else say('Nejde se spojit se serverem. Zkontroluj internet a zkus to znovu.',true);return;}
+      if(SPEC){if(!A.ready()){say(P.nickname&&P.nickname_status==='pending'?'Sledovat půjde, až se schválí tvoje přezdívka.':'Sledovat trénink můžou hráči se schválenou přezdívkou. Nastav si ji v Motol Simulatoru (👤 účet).',false);return;}
+        window.MT_SPEC=SPEC;}
+      else if(P.badge!=='gold'){say('Motol Training je jen pro Gold účty.',false);return;}
+      if(started)return;started=true;$('gate').classList.add('hide');load(0);
+    },()=>say('Nejde se spojit se serverem. Zkontroluj internet a zkus to znovu.',true));
+  }
+  $('gateRetry').onclick=check;check();
+})();
+</script>
+</body>
+</html>
